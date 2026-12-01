@@ -1,7 +1,7 @@
 ---
 title: Debounce, Throttle & AbortController
 subject: JavaScript
-order: 2
+order: 3
 ---
 
 - **Debounce** – Wait 300–400 ms after the user stops, then call once — prevents unnecessary calls.
@@ -11,33 +11,50 @@ order: 2
 ```jsx
 import { useEffect, useRef, useState } from 'react'
 
+// DEBOUNCE – value changes → old timer cleared, new timer started
+const useDebounce = (value, delay) => {
+  const [debounced, setDebounced] = useState(value)
+
+  useEffect(() => {
+    const id = setTimeout(() => setDebounced(value), delay)
+    return () => clearTimeout(id)   // React calls this before the next run
+  }, [value, delay])
+
+  return debounced
+}
+
 export default function SearchForm() {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState([])
+  const [error, setError] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const debouncedQuery = useDebounce(query, 400)
   const lastSubmit = useRef(0)
 
   useEffect(() => {
-    if (!query) return
-
-    // ABORT CONTROLLER
+    // ABORT CONTROLLER – one per search
     const controller = new AbortController()
 
-    // DEBOUNCE – call API 400ms after user stops typing
-    const timer = setTimeout(async () => {
+    const search = async () => {
+      setLoading(true)
       try {
-        const res = await fetch(`/api/search?q=${query}`, { signal: controller.signal })
+        const res = await fetch(`/api/search?q=${debouncedQuery}`, { signal: controller.signal })
+        setError(null)
         setResults(await res.json())
       } catch (err) {
-        if (err.name !== 'AbortError') console.error(err)
+        if (err.name !== 'AbortError') {   // abort is on purpose, not an error
+          setError(err.message)
+        }
+      } finally {
+        if (!controller.signal.aborted) {  // new search is still loading
+          setLoading(false)
+        }
       }
-    }, 400)
-
-    // runs when query changes again
-    return () => {
-      clearTimeout(timer)   // cancel pending debounce
-      controller.abort()    // cancel previous API call
     }
-  }, [query])
+    search()
+
+    return () => controller.abort()   // cancel previous API call
+  }, [debouncedQuery])
 
   // THROTTLE – submit at most once every 2s
   const handleSubmit = (e) => {

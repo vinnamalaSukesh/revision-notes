@@ -1,7 +1,7 @@
 ---
 title: reduce
 subject: JavaScript
-order: 1
+order: 2
 ---
 
 ## Syntax
